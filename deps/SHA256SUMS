@@ -1,0 +1,4 @@
+fd10582bfdbef0c4cd858a752901f4a6f00c67316a88c02383fe4fc56639aa46  deps/Base64.luau.txt
+9e0adb4f2c0346ba01bdade9d816e09c705e6a4b9f1f74909630972edf7ea74c  deps/llz4.luau.txt
+14d4217bdc9be03153dca2af94789b879aea251ca4b4cf3e43aff583934cec19  deps/StreamBuffer.luau.txt
+073f17d26a10abcef69f7497b7378793b90ed8e2d80ee48c99599e840297066f  deps/UniversalMethodFinder.luau.txt
