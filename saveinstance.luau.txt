@@ -5366,7 +5366,12 @@ local function synsaveinstance(...)
 	--   tag       -- written as the class name (XML). May be an unknown class.
 	--   class     -- the resolved, instantiable class (binary INST). Never unknown.
 	--   propClass -- whose property list to read (union rewrite points elsewhere)
+	-- Local diagnostic only: aggregate counts/times, never instance names or values.
 	local function collect(roots)
+		local started = os.clock()
+		local lastReport = started
+		local childSeconds, childCalls = 0, 0
+		print("[Traversal] collect started")
 		local ctx = {
 			entries = {},
 			classList = {},
@@ -5482,6 +5487,13 @@ local function synsaveinstance(...)
 
 			refs[instance] = ctx.instCount
 			ctx.instCount += 1
+			if ctx.instCount % 1024 == 0 then
+				local now = os.clock()
+				if now - lastReport >= 2 then
+					print(string.format("[Traversal] accepted=%d elapsed=%.2fs", ctx.instCount, now - started))
+					lastReport = now
+				end
+			end
 
 			local bucket = e.tag
 			if e.propsOnly then
@@ -5499,7 +5511,13 @@ local function synsaveinstance(...)
 
 			local kids
 			if skipEntirely ~= false then
-				local children = (override and override.__Children) or (not virtual and instance:GetChildren())
+				local children = override and override.__Children
+				if not children and not virtual then
+					local t = os.clock()
+					children = instance:GetChildren()
+					childSeconds += os.clock() - t
+					childCalls += 1
+				end
 
 				kids = table.create(#children)
 				for _, child in children do
@@ -5545,6 +5563,8 @@ local function synsaveinstance(...)
 		end
 		ctx.roots = roots_kept
 
+		print(string.format("[Traversal] collect done: accepted=%d total=%.3fs GetChildren=%d/%.3fs",
+			ctx.instCount, os.clock() - started, childCalls, childSeconds))
 		return ctx
 	end
 
