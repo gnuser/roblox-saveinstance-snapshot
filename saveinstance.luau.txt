@@ -3839,6 +3839,13 @@ local function synsaveinstance(...)
 		return error("saveinstance is already initializing another save", 2)
 	end
 	USSI.Running = true
+	local perf = { start = os.clock(), phase = "init", calls = 0, failed = 0, seconds = 0, longest = 0 }
+	perf.since = perf.start
+	function perf:nextPhase(name)
+		local now = os.clock()
+		print(string.format("[SavePerf] %s %.3fs -> %s", self.phase, now - self.since, name))
+		self.phase, self.since = name, now
+	end
 	-- do -- ? Causes issues on SirHurt (Kick lacking Capability "Consequences"), let threads operate on their default/preferred identity set by the developers
 	-- 	local setthreadidentity = global_container.setthreadidentity
 	-- 	if setthreadidentity then
@@ -4889,7 +4896,17 @@ local function synsaveinstance(...)
 				-- task.wait() -- TODO Maybe remove?
 			end
 
+			local began = os.clock()
+			if perf.calls == 0 then print("[SavePerf] first decompile started") end
 			local ok, result = run_with_loading("Decompiling " .. script.Name, true, nil, decomp, script)
+			local elapsed = os.clock() - began
+			perf.calls += 1
+			perf.seconds += elapsed
+			perf.longest = math.max(perf.longest, elapsed)
+			if not ok or not result then perf.failed += 1 end
+			if elapsed >= 2 or perf.calls % 100 == 0 then
+				print(string.format("[SavePerf] decompile completed=%d last=%.3fs cumulative=%.3fs", perf.calls, elapsed, perf.seconds))
+			end
 			if not result then
 				ok, result = false, "Empty Output"
 			end
@@ -6396,7 +6413,9 @@ local function synsaveinstance(...)
 			end
 		end
 
+		perf:nextPhase("collect")
 		local ctx = collect(allRoots)
+		perf:nextPhase("organize")
 
 		-- collect filtered and deduped; recover each extra's surviving roots.
 		for _, extra in pendingExtras do
@@ -6459,7 +6478,9 @@ local function synsaveinstance(...)
 		end
 		ctx.mainRoots = mainRoots
 
+		perf:nextPhase(OPTIONS.Binary and "encode-binary" or "encode-xml")
 		local chunks = OPTIONS.Binary and emitBinary(ctx) or emitXML(ctx)
+		perf:nextPhase("output")
 
 		attributeRefOfHandle = nil
 
@@ -7195,11 +7216,13 @@ local function synsaveinstance(...)
 		gethiddenproperty = nil
 	end
 
+	perf:nextPhase("prepare-roots")
 	elapse_t = os.clock()
 
 	local ok, err = xpcall(save_game, function(err)
 		return debug.traceback(err)
 	end)
+	perf:nextPhase(ok and "cleanup" or "cleanup-after-error")
 
 	if OPTIONS.BoostFPS then
 		pcall(function()
@@ -7226,6 +7249,9 @@ local function synsaveinstance(...)
 	end
 
 	elapse_t = os.clock() - elapse_t
+	perf:nextPhase("status")
+	print(string.format("[SavePerf] through cleanup=%.3fs; decompile completed=%d failed=%d cumulative=%.3fs max=%.3fs",
+		os.clock() - perf.start, perf.calls, perf.failed, perf.seconds, perf.longest))
 	local Log10 = math.log10(elapse_t)
 	local ExtraTime = 10
 
